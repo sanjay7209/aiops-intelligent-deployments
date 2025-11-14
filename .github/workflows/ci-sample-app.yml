@@ -1,0 +1,51 @@
+name: ci-sample-app
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - "services/sample-app/**"
+      - ".github/workflows/ci-sample-app.yaml"
+
+jobs:
+  build-test-risk-push:
+    runs-on: ubuntu-latest
+
+    env:
+      AWS_REGION: us-east-1
+      ECR_REPO: <ACCOUNT_ID>.dkr.ecr.us-east-1.amazonaws.com/sample-app
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run tests (sanity)
+        working-directory: services/sample-app
+        run: |
+          pip install -r requirements.txt
+          python -m compileall .
+
+      - name: Local risk rule
+        run: |
+          CHANGED=$(git diff --name-only HEAD~1 || echo "")
+          echo "Changed files: $CHANGED"
+          if echo "$CHANGED" | grep -q "services/sample-app/critical"; then
+            echo "High risk change detected in critical path. Failing."
+            exit 1
+          fi
+          echo "Risk gate passed."
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_CI_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push image
+        run: |
+          IMAGE_TAG=${GITHUB_SHA::7}
+          docker build -t $ECR_REPO:$IMAGE_TAG services/sample-app
+          docker push $ECR_REPO:$IMAGE_TAG
+          echo "IMAGE_TAG=$IMAGE_TAG" >> $GITHUB_ENV

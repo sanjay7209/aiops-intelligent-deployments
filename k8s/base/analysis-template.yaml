@@ -1,0 +1,23 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: aiops-canary-analysis
+  namespace: aiops-demo
+spec:
+  args:
+    - name: service-name
+    - name: canary-error-rate
+  metrics:
+    - name: aiops-risk-check
+      interval: 60s
+      count: 1
+      successCondition: result.recommendation == "PROMOTE"
+      failureCondition: result.recommendation == "ROLLBACK"
+      provider:
+        web:
+          url: http://aiops-risk-engine.aiops-demo.svc.cluster.local/evaluate-canary
+          timeoutSeconds: 5
+          jsonBody:
+            service: "{{args.service-name}}"
+            canary_error_rate: "{{args.canary-error-rate}}"
+          jsonPath: "{$}"

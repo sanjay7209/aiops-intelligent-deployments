@@ -1,0 +1,33 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: sample-app-rollout
+  namespace: aiops-demo
+spec:
+  replicas: 2
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: sample-app
+  template:
+    metadata:
+      labels:
+        app: sample-app
+    spec:
+      containers:
+        - name: sample-app
+          image: 691595239981.dkr.ecr.us-east-1.amazonaws.com/sample-app:v1
+          ports:
+            - containerPort: 8080
+          env:
+            - name: VERSION
+              value: "v1"
+            - name: FAIL_RATE
+              value: "0.00"
+  strategy:
+    canary:
+      stableService: sample-app
+      canaryService: sample-app-canary
+      steps:
+        - setWeight: 20
+        - pause: { duration: 60 }
